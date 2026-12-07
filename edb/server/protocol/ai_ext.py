@@ -34,6 +34,7 @@ import abc
 import asyncio
 import contextlib
 import contextvars
+import functools
 import itertools
 import json
 import logging
@@ -42,6 +43,7 @@ import uuid
 import tiktoken
 from mistral_common.tokens.tokenizers import mistral as mistral_tokenizer
 
+from edb import buildmeta
 from edb import errors
 from edb.common import asyncutil
 from edb.common import debug
@@ -1410,6 +1412,12 @@ def _get_voyageai_base_url(provider: ProviderConfig) -> str:
     return provider.api_url
 
 
+@functools.cache
+def _get_voyageai_wrapper() -> str:
+    """Get the `name/version` of this project for `X-Voyage-Wrapper`."""
+    return f"gel/{buildmeta.get_version_string(short=True)}"
+
+
 def _get_voyageai_error_message(result: Any) -> str:
     """Get the text of a Voyage error, `{"detail": "<text>"}`, if it has one."""
     try:
@@ -1430,6 +1438,10 @@ async def _generate_voyageai_embeddings(
 
     headers = {
         "Authorization": f"Bearer {provider.secret}",
+        # Voyage wants the model of the request in a header, and the project
+        # that wraps its API. The User-Agent is the one of the HTTP client.
+        "X-Voyage-Model": model_name,
+        "X-Voyage-Wrapper": _get_voyageai_wrapper(),
     }
     client = http_client.with_context(
         headers=headers,

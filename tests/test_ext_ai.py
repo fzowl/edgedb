@@ -1494,10 +1494,12 @@ class _FakeHttpClient:
     # Records the request a provider sends and returns a canned response.
     def __init__(self, response):
         self._response = response
+        self.headers = None
         self.base_url = None
         self.calls = []
 
     def with_context(self, *, headers, base_url):
+        self.headers = headers
         self.base_url = base_url
         return self
 
@@ -1621,6 +1623,24 @@ class TestExtAIVoyage(unittest.IsolatedAsyncioTestCase):
                 'output_dimension': 256,
             },
         )
+
+    async def test_ext_ai_voyage_headers(self):
+        # Voyage requires the model in a header of every request, equal to
+        # the model in the body, for both endpoints.
+        ok = _FakeHttpResponse(200, json.dumps({"data": []}))
+        for model in ('voyage-4', 'voyage-context-4'):
+            with self.subTest(model=model):
+                client = _FakeHttpClient(ok)
+                await self._embed(self._provider(), model, ['hi'], client)
+
+                _, params = client.calls[0]
+                self.assertEqual(client.headers['X-Voyage-Model'], model)
+                self.assertEqual(params['model'], model)
+                self.assertRegex(
+                    client.headers['X-Voyage-Wrapper'], r'^gel/[^/|]+$'
+                )
+                # The User-Agent is left to the HTTP client of the server.
+                self.assertNotIn('User-Agent', client.headers)
 
     async def test_ext_ai_voyage_error(self):
         client = _FakeHttpClient(_FakeHttpResponse(
